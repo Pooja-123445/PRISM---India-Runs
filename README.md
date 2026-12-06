@@ -93,3 +93,11 @@ PRISM/
 | Malathy S. | Data analysis, validation, documentation |
 
 Mentor: Narendran M., CSE Dept., Sona College of Technology
+
+---
+
+## Data and reproducibility notes
+
+The ranking CLI and API expect candidate records in JSON Lines format. The API reads `candidates.jsonl` by default; set `CANDIDATES_JSONL` to a permitted local dataset path when using another location. Candidate data is not present in the repository's current root listing, so provide an authorized dataset before running the ranking steps. Do not commit real candidate or personal data to the repository.
+
+The current root listing also does not include `validate_submission.py`; obtain the official validator separately if it is required for a submission. The code and data available locally determine which of the documented commands can be run.
