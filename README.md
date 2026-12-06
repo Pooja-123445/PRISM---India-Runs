@@ -43,8 +43,8 @@ Candidates.jsonl ──► Skill Extractor ──► Multi-Signal Scorer ──�
 ## Quick Start
 
 ```bash
-git clone https://github.com/DataDynamoQueen/PRISM
-cd PRISM
+git clone https://github.com/Pooja-123445/PRISM---India-Runs.git
+cd PRISM---India-Runs
 pip install -r requirements.txt
 
 # Rank candidates
