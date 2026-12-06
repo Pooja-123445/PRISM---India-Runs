@@ -9,8 +9,6 @@ import csv
 from datetime import datetime, date
 from pathlib import Path
 
-TODAY = date(2026, 6, 25)
-
 CORE_SKILLS = {
     'embeddings': ['embedding', 'embeddings', 'sentence-transformer', 'sentence transformer',
                    'openai embeddings', 'bge', 'e5', 'dense retrieval', 'bi-encoder'],
@@ -50,6 +48,30 @@ def skill_hits(c: dict) -> dict:
     parts += [c.get('profile', {}).get('summary', '').lower()]
     text   = ' '.join(parts)
     return {cat: any(kw in text for kw in kws) for cat, kws in CORE_SKILLS.items()}
+
+
+def load_candidates(jsonl_path: str) -> list:
+    candidates = []
+    with open(jsonl_path, encoding='utf-8') as source:
+        for line_number, line in enumerate(source, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                candidate = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f'Invalid JSON on line {line_number}: {error.msg}') from error
+            if not isinstance(candidate, dict) or not isinstance(candidate.get('candidate_id'), str):
+                raise ValueError(f'Line {line_number} must be an object with a string candidate_id.')
+            candidates.append(candidate)
+    if not candidates:
+        raise ValueError('The candidate dataset is empty.')
+    return candidates
+
+
+def _activity_days(last_active_date: str, today: date = None) -> int:
+    active = datetime.strptime(last_active_date, '%Y-%m-%d').date()
+    return ((today or date.today()) - active).days
 
 
 def score(c: dict) -> float:
@@ -96,10 +118,9 @@ def score(c: dict) -> float:
 
     # Signals
     try:
-        la = datetime.strptime(sig.get('last_active_date', '2020-01-01'), '%Y-%m-%d').date()
-        d  = (TODAY - la).days
+        d = _activity_days(sig.get('last_active_date', '2020-01-01'))
         s += 8 if d <= 30 else (5 if d <= 90 else (2 if d <= 180 else -3))
-    except Exception:
+    except (TypeError, ValueError):
         pass
 
     s += sig.get('recruiter_response_rate', 0) * 6
@@ -124,9 +145,9 @@ def reasoning(c: dict) -> str:
     rr     = sig.get('recruiter_response_rate', 0)
     notice = sig.get('notice_period_days', 90)
     try:
-        d = (TODAY - datetime.strptime(sig.get('last_active_date', '2020-01-01'), '%Y-%m-%d').date()).days
+        d = _activity_days(sig.get('last_active_date', '2020-01-01'))
         act = f'active {d}d ago'
-    except Exception:
+    except (TypeError, ValueError):
         act = 'activity unknown'
 
     parts = [
@@ -140,12 +161,9 @@ def reasoning(c: dict) -> str:
 
 
 def rank_candidates(jsonl_path: str, out_csv: str, top_n: int = 100):
-    candidates = []
-    with open(jsonl_path) as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                candidates.append(json.loads(line))
+    if not isinstance(top_n, int) or top_n < 1:
+        raise ValueError('top_n must be a positive integer.')
+    candidates = load_candidates(jsonl_path)
 
     scored = sorted(((c['candidate_id'], score(c), c) for c in candidates),
                     key=lambda x: (-x[1], x[0]))[:top_n]

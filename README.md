@@ -96,8 +96,17 @@ Mentor: Narendran M., CSE Dept., Sona College of Technology
 
 ---
 
-## Data and reproducibility notes
+## Local demo and validation
 
-The ranking CLI and API expect candidate records in JSON Lines format. The API reads `candidates.jsonl` by default; set `CANDIDATES_JSONL` to a permitted local dataset path when using another location. Candidate data is not present in the repository's current root listing, so provide an authorized dataset before running the ranking steps. Do not commit real candidate or personal data to the repository.
+The repository includes a small **synthetic** dataset at `data/demo_candidates.jsonl`, so the ranking flow can be tried without real candidate data:
 
-The current root listing also does not include `validate_submission.py`; obtain the official validator separately if it is required for a submission. The code and data available locally determine which of the documented commands can be run.
+```bash
+python src/ranker.py data/demo_candidates.jsonl submission.csv
+python validate_submission.py submission.csv
+```
+
+The included validator checks CSV structure, IDs, rank order, and score ordering. It is a local helper, not a replacement for any official challenge validator. For the API, run `uvicorn api:app --reload`; it uses the demo data by default. Set `CANDIDATES_JSONL` to an authorized JSONL dataset to use other records. Do not commit real candidate or personal data.
+
+The current checkout has no 100,000-record challenge dataset. Published performance figures describe the challenge run and are not reproduced by the small local demo.
+
+The demo API parses an optional job description for display, while candidate ranking currently uses the fixed signal weights above. It does not yet calculate job-specific weights from the submitted description.

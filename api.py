@@ -5,20 +5,32 @@ Run: uvicorn api:app --reload
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import Optional
-import json, os
-from src.ranker import score, reasoning, skill_hits
+from pydantic import BaseModel, Field
+import os
+from src.ranker import load_candidates, score, reasoning, skill_hits
 from src.jd_parser import parse_jd
 
 app = FastAPI(title="PRISM API", version="1.0.0", description="Intelligent Candidate Ranking")
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 
 class RankRequest(BaseModel):
-    jd_text: Optional[str] = None
-    top_n:   int = 100
+    jd_text: str | None = Field(default=None, max_length=20000)
+    top_n: int = Field(default=100, ge=1, le=1000)
 
 
 @app.get("/")
@@ -34,16 +46,14 @@ def health():
 @app.post("/rank")
 def rank(req: RankRequest):
     """Return top_n ranked candidates for the default JD (or provided JD text)."""
-    jl_path = os.getenv("CANDIDATES_JSONL", "candidates.jsonl")
-    if not os.path.exists(jl_path):
+    jl_path = os.getenv("CANDIDATES_JSONL", "data/demo_candidates.jsonl")
+    if not os.path.isfile(jl_path):
         raise HTTPException(status_code=404, detail="candidates.jsonl not found")
 
-    candidates = []
-    with open(jl_path) as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                candidates.append(json.loads(line))
+    try:
+        candidates = load_candidates(jl_path)
+    except ValueError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
 
     scored = sorted(
         ((c['candidate_id'], score(c), c) for c in candidates),
@@ -85,20 +95,20 @@ def rank(req: RankRequest):
 
 @app.get("/candidate/{candidate_id}")
 def get_candidate(candidate_id: str):
-    jl_path = os.getenv("CANDIDATES_JSONL", "candidates.jsonl")
-    if not os.path.exists(jl_path):
+    jl_path = os.getenv("CANDIDATES_JSONL", "data/demo_candidates.jsonl")
+    if not os.path.isfile(jl_path):
         raise HTTPException(status_code=404, detail="candidates.jsonl not found")
-    with open(jl_path) as f:
-        for line in f:
-            line = line.strip()
-            if not line: continue
-            c = json.loads(line)
-            if c['candidate_id'] == candidate_id:
-                h = skill_hits(c)
-                return {
-                    **c,
-                    'prism_score':    round(score(c), 2),
-                    'matched_skills': [k for k, v in h.items() if v],
-                    'reasoning':      reasoning(c),
-                }
+    try:
+        candidates = load_candidates(jl_path)
+    except ValueError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    for candidate in candidates:
+        if candidate['candidate_id'] == candidate_id:
+            hits = skill_hits(candidate)
+            return {
+                **candidate,
+                'prism_score': round(score(candidate), 2),
+                'matched_skills': [key for key, value in hits.items() if value],
+                'reasoning': reasoning(candidate),
+            }
     raise HTTPException(status_code=404, detail=f"{candidate_id} not found")
